@@ -210,7 +210,7 @@ orientation = "portrait"   # 320x480   |   "landscape" -> 480x320
 Scenes are authored **per orientation**, not rotated: for `--scene .../boot.toml`
 the daemon loads `boot.<orientation>.toml` next to it if present, else `boot.toml`.
 The logical canvas passed to the engine is 320x480 or 480x320 accordingly; only
-the serial backend maps a landscape frame onto the physical 320x480 array.
+the serial backend rotates frames onto the physical 320x480 array.
 
 ## Scene format
 

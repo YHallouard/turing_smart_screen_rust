@@ -58,8 +58,9 @@ b10 = height & 0xff
 b11..b15 = 0
 ```
 
-We always drive the panel as **portrait 320×480**; a landscape logical frame is
-rotated 90° CW in software (`Frame::rotated_cw`) before sending. Whether the
+We always drive the panel as **portrait 320×480** and rotate in software before
+sending: a portrait frame by 180° (`Frame::rotated_180`), a landscape frame by
+90° CCW (`Frame::rotated_ccw`). Whether the
 panel-side landscape mode is preferable (and its exact rotation direction) is
 still untested.
 
@@ -80,7 +81,7 @@ All in `SerialTurzx::open_path`, except the frames:
 2. Write `HELLO` (`[69; 6]`); read up to 6 bytes (a sub-revision code — panel
    may also stay silent), then flush input.
 3. `SET_ORIENTATION` (portrait, 320, 480). We always drive the panel portrait
-   and rotate landscape frames in software.
+   and rotate both orientations in software.
 4. `SET_BRIGHTNESS` (daemon sends `255` right after opening the backend).
 5. First `present`: `DISPLAY_BITMAP` for the full frame; subsequent presents
    send per-frame dirty rects (full frame again in landscape).

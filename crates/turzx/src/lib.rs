@@ -29,7 +29,7 @@ pub const PANEL_HEIGHT: u16 = 480;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Orientation {
-    /// 320x480, sent to the panel 1:1.
+    /// 320x480; the serial backend turns it by 180° before sending.
     #[default]
     Portrait,
     /// 480x320 logical canvas; the serial backend maps it onto the physical

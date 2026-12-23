@@ -7,7 +7,6 @@
 //! The wire protocol is the "revision A" one in [`crate::protocol`], confirmed
 //! against a panel reporting serial `USB35INCHIPSV2`.
 
-use std::borrow::Cow;
 use std::io::{Read, Write};
 use std::time::Duration;
 
@@ -77,8 +76,8 @@ impl SerialTurzx {
         }
         let _ = port.clear(ClearBuffer::Input);
 
-        // The panel is always driven as portrait 320x480; a landscape logical
-        // frame is rotated in software before sending. Set this once, up front,
+        // The panel is always driven as portrait 320x480; logical frames are
+        // rotated in software before sending. Set this once, up front,
         // in the same order the reference driver uses (hello -> orientation ->
         // brightness -> bitmap).
         port.write_all(
@@ -121,16 +120,19 @@ impl DisplayBackend for SerialTurzx {
         let (w, h) = self.size;
         let full = [Rect::new(0, 0, w, h)];
 
-        // Landscape: rotate the 480x320 logical frame onto the physical array
-        // and resend in full (rotated dirty rects don't map back to logical
-        // space). Portrait: send dirty rects, except force a full repaint on
-        // the first frame or when nothing was flagged.
-        let (frame, regions): (Cow<Frame>, &[Rect]) = match self.orientation {
-            Orientation::Landscape => (Cow::Owned(frame.rotated_cw()), &full),
+        // Both orientations are rotated in software (see `Frame`). Landscape
+        // resends in full (rotated dirty rects don't map back to logical
+        // space). Portrait sends the dirty rects, turned along with the frame,
+        // except force a full repaint on the first frame or when nothing was
+        // flagged.
+        let flipped: Vec<Rect>;
+        let (frame, regions): (Frame, &[Rect]) = match self.orientation {
+            Orientation::Landscape => (frame.rotated_ccw(), &full),
             Orientation::Portrait if self.first_frame_done && !dirty.is_empty() => {
-                (Cow::Borrowed(frame), dirty)
+                flipped = dirty.iter().map(|r| r.rotated_180(w, h)).collect();
+                (frame.rotated_180(), &flipped)
             }
-            Orientation::Portrait => (Cow::Borrowed(frame), &full),
+            Orientation::Portrait => (frame.rotated_180(), &full),
         };
 
         let rgb565 = frame.to_rgb565();

@@ -28,6 +28,16 @@ impl Rect {
         }
     }
 
+    /// Where this rectangle lands once a `width`x`height` frame is turned by
+    /// 180°. Anything outside the frame is clipped off first.
+    pub fn rotated_180(self, width: u16, height: u16) -> Rect {
+        let x = self.x.min(width);
+        let y = self.y.min(height);
+        let w = self.w.min(width - x);
+        let h = self.h.min(height - y);
+        Rect::new(width - x - w, height - y - h, w, h)
+    }
+
     pub fn area(self) -> u32 {
         self.w as u32 * self.h as u32
     }
@@ -69,22 +79,38 @@ impl Frame {
         &mut self.pixels
     }
 
-    /// Rotate 90° clockwise into a new frame with width/height swapped.
+    /// Rotate 90° counter-clockwise into a new frame with width/height swapped.
     ///
     /// Used by the serial backend to map a landscape-authored frame (480x320)
-    /// onto the physical 320x480 pixel array. The rotation *direction* still
-    /// needs confirming against hardware (see `docs/PROTOCOL.md`).
-    pub fn rotated_cw(&self) -> Frame {
+    /// onto the physical 320x480 pixel array. Clockwise showed the image upside
+    /// down on the hardware.
+    pub fn rotated_ccw(&self) -> Frame {
         let (w, h) = (self.width as usize, self.height as usize);
         let mut out = Frame::new(self.height, self.width);
         let dst = out.as_rgba_mut();
         for y in 0..h {
             for x in 0..w {
                 let s = (y * w + x) * 4;
-                // (x, y) in a w-wide buffer -> (h-1-y, x) in an h-wide buffer
-                let d = (x * h + (h - 1 - y)) * 4;
+                // (x, y) in a w-wide buffer -> (y, w-1-x) in an h-wide buffer
+                let d = ((w - 1 - x) * h + y) * 4;
                 dst[d..d + 4].copy_from_slice(&self.pixels[s..s + 4]);
             }
+        }
+        out
+    }
+
+    /// Rotate 180° into a new frame of the same size.
+    ///
+    /// Used by the serial backend in portrait, where an unrotated frame shows
+    /// upside down on the hardware.
+    pub fn rotated_180(&self) -> Frame {
+        let mut out = Frame::new(self.width, self.height);
+        for (dst, src) in out
+            .pixels
+            .chunks_exact_mut(4)
+            .zip(self.pixels.chunks_exact(4).rev())
+        {
+            dst.copy_from_slice(src);
         }
         out
     }
@@ -108,13 +134,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rotated_cw_swaps_dims_and_moves_corner() {
+    fn rotated_ccw_swaps_dims_and_moves_corner() {
         let mut f = Frame::new(2, 3); // 2 wide, 3 tall
         f.as_rgba_mut()[0..4].copy_from_slice(&[9, 9, 9, 9]); // top-left (0,0)
-        let r = f.rotated_cw();
+        let r = f.rotated_ccw();
         assert_eq!((r.width(), r.height()), (3, 2));
-        // top-left of a w-wide buffer lands at top-right of the rotated one
-        let top_right = ((r.width() as usize - 1) * 4)..((r.width() as usize) * 4);
-        assert_eq!(&r.as_rgba()[top_right], &[9, 9, 9, 9]);
+        // top-left of a w-wide buffer lands at bottom-left of the rotated one
+        let bottom_left = (r.width() as usize * 4)..((r.width() as usize + 1) * 4);
+        assert_eq!(&r.as_rgba()[bottom_left], &[9, 9, 9, 9]);
+    }
+
+    #[test]
+    fn rotated_180_reverses_pixel_order() {
+        let mut f = Frame::new(2, 3);
+        for (i, b) in f.as_rgba_mut().iter_mut().enumerate() {
+            *b = (i / 4) as u8; // each pixel holds its own index
+        }
+        let r = f.rotated_180();
+        assert_eq!((r.width(), r.height()), (2, 3));
+        let order: Vec<u8> = r.as_rgba().chunks_exact(4).map(|p| p[0]).collect();
+        assert_eq!(order, [5, 4, 3, 2, 1, 0]);
+    }
+
+    #[test]
+    fn rect_rotated_180_mirrors_and_clips() {
+        let r = Rect::new(10, 20, 30, 40).rotated_180(320, 480);
+        assert_eq!(r, Rect::new(280, 420, 30, 40));
+        // overhangs the right edge: only the 20 visible columns are mirrored
+        let r = Rect::new(300, 0, 50, 10).rotated_180(320, 480);
+        assert_eq!(r, Rect::new(0, 470, 20, 10));
     }
 }
